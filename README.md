@@ -3,7 +3,7 @@
 Unattended BMAD-METHOD v6 dev-loop orchestrator. Point it at a repo and a problem statement; it drives BMAD's own workflows — brainstorm → PRD → UX → architecture → epics/stories → per-story dev loop — through to shipped, goal-verified stories, switching Claude models per phase, and pinging your phone only when it genuinely needs a decision.
 
 ```bash
-pnpm install --frozen-lockfile && ppnpm run build && pnpm link --global
+pnpm install --frozen-lockfile && ppnpm run build && pnpm add --global "$(pwd)"
 chucknorris run --target /path/to/your/repo
 ```
 
