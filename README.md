@@ -3,7 +3,7 @@
 Unattended BMAD-METHOD v6 dev-loop orchestrator. Point it at a repo and a problem statement; it drives BMAD's own workflows — brainstorm → PRD → UX → architecture → epics/stories → per-story dev loop — through to shipped, goal-verified stories, switching Claude models per phase, and pinging your phone only when it genuinely needs a decision.
 
 ```bash
-npm install && npm run build && npm link
+pnpm install --frozen-lockfile && ppnpm run build && pnpm link --global
 chucknorris run --target /path/to/your/repo
 ```
 
@@ -31,7 +31,7 @@ Every story is verified against its acceptance criteria by a separate, fail-clos
 ## Development
 
 ```bash
-npx tsc --noEmit && npm test   # 55 unit + e2e tests, no network, no API spend
+pnpm exec tsc --noEmit && pnpm test   # 55 unit + e2e tests, no network, no API spend
 ```
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full layout and contributor notes.

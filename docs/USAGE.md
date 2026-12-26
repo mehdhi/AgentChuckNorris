@@ -12,8 +12,8 @@
 ## Install
 
 ```bash
-npm install
-npm run build      # emits dist/, matches package.json "bin": { "chucknorris": "dist/index.js" }
+pnpm install --frozen-lockfile
+pnpm run build      # emits dist/, matches package.json "bin": { "chucknorris": "dist/index.js" }
 npm link           # optional — puts `chucknorris` on PATH
 ```
 

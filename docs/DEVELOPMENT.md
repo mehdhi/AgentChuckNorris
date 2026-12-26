@@ -3,28 +3,28 @@
 ## Requirements
 
 - Node.js ≥ 20
-- npm (repo uses `package-lock.json`)
+- pnpm 12.31.0 (repo uses `pnpm-lock.yaml`); install if needed with `npm install -g pnpm@12.31.0`
 
 ## Setup
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 ```
 
 ## Everyday commands
 
 ```bash
-npx tsc --noEmit     # typecheck (strict mode, no unchecked index access)
-npm test             # vitest run — 55 unit + e2e tests, no network, no API spend
-npm run build        # tsc -> dist/
-npm run dev          # tsx src/index.ts <command>  (skip the build step while iterating)
+pnpm exec tsc --noEmit     # typecheck (strict mode, no unchecked index access)
+pnpm test             # vitest run — 55 unit + e2e tests, no network, no API spend
+pnpm run build        # tsc -> dist/
+pnpm run dev          # tsx src/index.ts <command>  (skip the build step while iterating)
 ```
 
 Run a single test file or pattern:
 
 ```bash
-npx vitest run test/unit/storyDoc.test.ts
-npx vitest run -t "goal-check"
+pnpm exec vitest run test/unit/storyDoc.test.ts
+pnpm exec vitest run -t "goal-check"
 ```
 
 ## Contributing changes
@@ -101,6 +101,6 @@ test/
 ## Release checklist
 
 ```bash
-npx tsc --noEmit && npm test && npm run build
+pnpm exec tsc --noEmit && pnpm test && pnpm run build
 node dist/index.js run --target test/fixtures/sample-target --dry-run   # sanity check the built CLI
 ```
