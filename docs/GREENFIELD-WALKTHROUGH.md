@@ -100,7 +100,7 @@ Searching by phone number (`search 555-98`) finds nothing. Bug? No — the PRD d
 ## Reproducing this
 
 ```bash
-npm install && npm run build && npm link       # in the ChuckNorrisAgent repo
+pnpm install --frozen-lockfile && ppnpm run build && pnpm add --global "$(pwd)"       # in the ChuckNorrisAgent repo
 mkdir /tmp/phonebook && cd /tmp/phonebook && git init -b main && git commit --allow-empty -m init
 chucknorris run --target /tmp/phonebook --all-haiku
 # answer the wizard as in the table above, then walk away —
