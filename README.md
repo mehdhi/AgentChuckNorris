@@ -10,6 +10,17 @@ chucknorris providers
 chucknorris run --provider auto --target /path/to/your/repo
 ```
 
+## Coordinate parallel work
+
+Use an [Octogent-compatible deck](docs/DECK.md) independently or attach one scope to a BMAD run. Run commands from the target repository:
+
+```bash
+chucknorris deck create api "API contracts"
+chucknorris deck add api "Cover authorization failures"
+chucknorris deck solve api 0 --provider codex --worktree
+chucknorris dashboard
+```
+
 ## Docs
 
 - **[Greenfield Walkthrough](docs/GREENFIELD-WALKTHROUGH.md)** — a real, executed end-to-end run: empty repo → working phone book CLI with 57 passing tests, $5.62, phase-by-phase

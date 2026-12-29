@@ -3,6 +3,9 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { addTask, createDeck, readDeck } from '../../src/deck/files.js';
+import { dispatch } from '../../src/deck/workers.js';
+import { consoleLogger } from '../../src/util/logger.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   commitsAhead,
@@ -35,6 +38,26 @@ beforeEach(async () => {
 afterEach(async () => fs.rm(repo, { recursive: true, force: true }));
 
 describe('git helpers', () => {
+  it('isolates parallel Octogent tasks and excludes runtime data from story commits', async () => {
+    await createDeck(repo, 'docs', 'Reference');
+    await addTask(repo, 'docs', 'Write intro');
+    await addTask(repo, 'docs', 'Write examples');
+    const roots = new Set<string>();
+    await dispatch({
+      root: repo, id: 'docs', provider: 'claude', logger: consoleLogger(),
+      queryFn: async function* ({ options }) {
+        roots.add(options.cwd);
+        await fs.writeFile(path.join(options.cwd, 'edit.md'), 'isolated');
+        yield { type: 'result', subtype: 'success', result: 'Ready' };
+      },
+    }, 'swarm');
+    expect(roots.size).toBe(2);
+    expect(roots.has(repo)).toBe(false);
+    expect((await readDeck(repo, 'docs')).messages.match(/Review requested/g)).toHaveLength(2);
+    await fs.mkdir(path.join(repo, '.chucknorris'));
+    await fs.writeFile(path.join(repo, '.chucknorris/state.json'), '{}');
+    expect(await gitCommitAll(repo, 'private')).toBe(false);
+  });
   it('reports head, branch, and default branch', async () => {
     expect(await gitHead(repo)).toMatch(/^[0-9a-f]{40}$/);
     expect(await gitCurrentBranch(repo)).toBe('main');
