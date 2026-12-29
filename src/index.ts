@@ -18,11 +18,14 @@ import { ghAvailable } from './util/github.js';
 import { runEngine } from './orchestrator/engine.js';
 import { RunAborted, type OrchestratorDeps } from './orchestrator/sessionHelpers.js';
 import { cliQuery } from './sdk/cli.js';
+import { readDeck, sendMessage } from './deck/files.js';
+import { withDeck } from './deck/session.js';
+import { dashboard, deckCommand } from './deck/commands.js';
 import { providerStatus, resolveProvider } from './sdk/providers.js';
 import { autoResponderQueryFn } from './sdk/scripted.js';
 import type { QueryFn } from './sdk/types.js';
 import { loadState, saveState } from './state/stateFile.js';
-import { newRunState, setTelegramOffset, type RunState } from './state/types.js';
+import { newRunState, setTelegramOffset, useCliWorkflows, type RunState } from './state/types.js';
 import { consoleNotifier } from './notify/console.js';
 import { desktopNotifier } from './notify/desktop.js';
 import { multiNotifier } from './notify/multi.js';
@@ -36,8 +39,13 @@ const USAGE = `ChuckNorrisAgent — BMAD dev-loop orchestrator
 
 Usage:
   chucknorris providers
+  chucknorris dashboard [--target <path>] [--octogent]  (optional full Octogent CLI)
+  chucknorris deck list | show <id> | create <id> <context> | add <id> <task> | send <id> <message>
+  chucknorris deck terminal <id> [prompt] [--provider auto|codex|claude|cursor]
+  chucknorris deck solve <id> <index> [--worktree] | swarm <id>
+                   [--target <path>] [--provider auto|codex|claude|cursor] [--model <id>] [--dry-run]
   chucknorris run    [--provider auto|codex|claude|cursor] [--target <path>] [--dry-run] [--all-haiku]
-                     [--caveman <off|lite|full|ultra>] [--no-stacked-prs]
+                     [--caveman <off|lite|full|ultra>] [--no-stacked-prs] [--tentacle <id>]
   chucknorris resume [--target <path>] [--dry-run]
   chucknorris status [--target <path>]
   chucknorris setup  (re-run first-time global config)
@@ -51,6 +59,9 @@ async function main(): Promise<void> {
     options: {
       target: { type: 'string' },
       provider: { type: 'string' },
+      tentacle: { type: 'string' },
+      worktree: { type: 'boolean' },
+      octogent: { type: 'boolean' },
       model: { type: 'string' },
       caveman: { type: 'string' },
       'stacked-prs': { type: 'boolean', default: false },
@@ -61,7 +72,9 @@ async function main(): Promise<void> {
   });
   const command = positionals[0] ?? 'run';
   if (values.provider !== undefined) Preference.parse(values.provider);
-  if (command === 'resume' && values.provider !== undefined) throw new Error('Resume uses the saved provider.');
+  if (command === 'resume' && (values.provider !== undefined || values.tentacle !== undefined)) {
+    throw new Error('Resume uses the saved provider and tentacle.');
+  }
   if (command === 'providers') {
     for (const item of await providerStatus()) {
       console.log(item.provider + ': ' + (item.ready ? 'signed in' : 'unavailable — check ' + item.login));
@@ -77,6 +90,10 @@ async function main(): Promise<void> {
   }
 
   switch (command) {
+    case 'deck':
+      return deckCommand(positionals.slice(1), values, global);
+    case 'dashboard':
+      return dashboard(values.target, values.octogent);
     case 'run':
       return cmdRun(global, values);
     case 'resume':
@@ -94,6 +111,7 @@ async function main(): Promise<void> {
 }
 
 type Flags = {
+  tentacle?: string | undefined;
   provider?: string | undefined;
   target?: string | undefined;
   model?: string | undefined;
@@ -134,7 +152,9 @@ async function cmdRun(global: GlobalConfig, flags: Flags): Promise<void> {
     process.exit(1);
   }
 
+  if (flags.tentacle !== undefined) await readDeck(wizard.targetRepo, flags.tentacle);
   let state = newRunState({
+    tentacle: flags.tentacle,
     runId: randomUUID(),
     provider: wizard.provider,
     targetRepo: wizard.targetRepo,
@@ -166,8 +186,9 @@ async function cmdResume(global: GlobalConfig, flags: Flags): Promise<void> {
   console.log(renderStatus(state));
   console.log('\nResuming…\n');
   if (!flags['dry-run']) await resolveProvider(state.provider);
-  state.slashCommandsAvailable = false;
-  await execute(state, global, flags);
+  const resumed = useCliWorkflows(state);
+  if (state.slashCommandsAvailable !== false) await saveState(resumed);
+  await execute(resumed, global, flags);
 }
 
 async function cmdStatus(flags: Flags): Promise<void> {
@@ -204,7 +225,8 @@ async function execute(initial: RunState, global: GlobalConfig, flags: Flags): P
   if (append) logger.info(`caveman mode: ${initial.caveman}`);
   const stackedPrs = await stackedPrsFeasible(initial, flags, logger);
   const deps: OrchestratorDeps = {
-    queryFn,
+    queryFn: initial.tentacle && !flags['dry-run']
+      ? withDeck(initial.targetRepo, initial.tentacle, queryFn) : queryFn,
     logger,
     notifier,
     ackSources,
@@ -222,6 +244,10 @@ async function execute(initial: RunState, global: GlobalConfig, flags: Flags): P
 
   try {
     const final = await runEngine(ref.current, deps);
+    if (final.tentacle && !flags['dry-run']) {
+      const summary = Object.values(final.devLoop.stories).map(s => s.key + ': ' + s.status + ' ' + (s.prUrl ?? ''));
+      await sendMessage(final.targetRepo, final.tentacle, final.provider, 'BMAD run ' + final.runId + '\n' + summary.join('\n'));
+    }
     console.log('\n' + renderStatus(final));
   } catch (err) {
     if (err instanceof RunAborted || abort.signal.aborted) {

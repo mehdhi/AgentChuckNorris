@@ -15,6 +15,7 @@ export function renderStatus(state: RunState): string {
   lines.push(`ChuckNorris run ${state.runId} — ${state.targetRepo}`);
   lines.push(`Goal: ${state.overallGoal}`);
   lines.push(`Provider: ${state.provider}`);
+  if (state.tentacle) lines.push(`Octogent: ${state.tentacle}`);
   lines.push('');
   lines.push('Pipeline:');
   for (const s of state.steps) {

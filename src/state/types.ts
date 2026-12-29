@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CavemanLevel } from '../config/caveman.js';
 import { ModelMap, Provider } from '../config/schema.js';
+import { DeckId } from '../deck/files.js';
 
 export const STEP_IDS = [
   'brainstorm',
@@ -74,6 +75,7 @@ export const RunState = z.object({
   overallGoal: z.string(),
   modelMap: ModelMap,
   provider: Provider.default('claude'),
+  tentacle: DeckId.nullable().default(null),
   /** Output style for this run's sessions. Defaulted so pre-caveman state files still load. */
   caveman: CavemanLevel.default('off'),
   /** Open a numbered stacked PR per story. Defaulted so pre-feature state files still load. */
@@ -107,6 +109,7 @@ export function newRunState(init: {
   overallGoal: string;
   modelMap: ModelMap;
   provider?: Provider;
+  tentacle?: string | undefined;
   caveman?: CavemanLevel;
   stackedPrs?: boolean;
   maxRetries: number;
@@ -122,6 +125,7 @@ export function newRunState(init: {
     overallGoal: init.overallGoal,
     modelMap: init.modelMap,
     provider: init.provider ?? 'claude',
+    tentacle: init.tentacle ?? null,
     caveman: init.caveman ?? 'off',
     stackedPrs: init.stackedPrs ?? true,
     maxRetries: init.maxRetries,
@@ -142,6 +146,10 @@ export function newRunState(init: {
     slashCommandsAvailable: init.provider ? false : null,
     totals: { costUsd: 0, sessions: 0 },
   };
+}
+
+export function useCliWorkflows(state: RunState): RunState {
+  return { ...state, slashCommandsAvailable: false };
 }
 
 export function setStepStatus(state: RunState, id: StepId, status: StepStatus): RunState {

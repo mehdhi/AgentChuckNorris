@@ -67,9 +67,12 @@ export async function gitSwitch(cwd: string, branch: string): Promise<void> {
   await git(cwd, ['switch', branch]);
 }
 
-/** Stage everything and commit. Returns false when there was nothing to commit. */
+/** Runtime state, worker reports and nested worktrees must not enter a story PR. */
 export async function gitCommitAll(cwd: string, message: string): Promise<boolean> {
-  await git(cwd, ['add', '-A']);
+  if (await git(cwd, ['diff', '--cached', '--name-only', '--', '.octogent', '.chucknorris'])) {
+    throw new Error('Private orchestration files staged. Unstage them before continuing.');
+  }
+  await git(cwd, ['add', '-A', '--', '.', ':(exclude).octogent', ':(exclude).chucknorris']);
   if (!(await hasStagedChanges(cwd))) return false;
   await git(cwd, ['commit', '-m', message]);
   return true;
