@@ -1,7 +1,6 @@
 import { mkdtemp, writeFile, rm, symlink } from 'node:fs/promises';
 import { dispatch } from '../../src/deck/workers.js';
 import { withDeck } from '../../src/deck/session.js';
-import { startDashboard } from '../../src/deck/dashboard.js';
 import { runSession } from '../../src/sdk/runner.js';
 import { consoleLogger } from '../../src/util/logger.js';
 import os from 'node:os';
@@ -19,20 +18,20 @@ afterEach(async () => {
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
 });
 
-it('serves the local dashboard with a private URL and current handoffs', async () => {
+it('delivers mid-session guidance at the next boundary and skips pending review on swarm', async () => {
   const root = await project();
-  await createDeck(root, 'api', 'Reference');
-  const app = await startDashboard(root);
-  try {
-    expect((await fetch(new URL('/', app.url))).status).toBe(404);
-    expect(await (await fetch(app.url)).text()).toContain('ChuckNorris');
-    await sendMessage(root, 'api', 'operator', 'New guidance');
-    const response = await fetch(app.url + 'state');
-    expect(await response.text()).toContain('New guidance');
-    expect((await fetch(app.url, { method: 'POST' })).status).toBe(404);
-  } finally {
-    app.server.close();
-  }
+  const dir = await createDeck(root, 'api', 'Reference');
+  await writeFile(path.join(dir, 'todo.md'), '- [ ] audit');
+  const options = {
+    root, id: 'api', provider: 'codex' as const, logger: consoleLogger(),
+    queryFn: async function* ({ prompt }: { prompt: string }) {
+      if (!prompt.includes('Check migrations')) await sendMessage(root, 'api', 'operator', 'Check migrations');
+      yield { type: 'result', subtype: 'success', result: prompt.includes('Check migrations') ? 'Checked migrations' : 'Initial report' };
+    },
+  };
+  await dispatch(options, 0);
+  expect((await readDeck(root, 'api')).messages).toContain('Checked migrations');
+  await expect(dispatch(options, 'swarm')).rejects.toThrow(/No matching/);
 });
 
 it('refreshes the attached deck between BMAD sessions and delivers handoffs', async () => {

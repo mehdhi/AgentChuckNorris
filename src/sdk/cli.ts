@@ -8,7 +8,9 @@ function execute(bin: string, args: string[], input: string, options: QueryOptio
   return new Promise((resolve, reject) => {
     const child = execFile(bin, args, {
       cwd: options.cwd, env: subscriptionEnv(), signal: options.abortController?.signal,
-      timeout: 3600000, maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
+      // Only Claude exposes a turn cap. Bound elapsed time on every CLI by role.
+      timeout: Math.min(3600000, options.maxTurns * 60000),
+      maxBuffer: 32 * 1024 * 1024, encoding: 'utf8',
     }, (error, stdout) => {
       // execFile errors include argv and transcripts. Never forward them to notifications.
       if (error) reject(new Error(`${bin} failed (${error.code ?? error.signal}); check login, model and quota.`));

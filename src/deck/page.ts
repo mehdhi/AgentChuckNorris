@@ -31,7 +31,7 @@ function render(state) {
   const flow = byId('flow'), grid = byId('grid');
   const expanded = new Set([...grid.querySelectorAll('details[open]')].map(d => d.dataset.id));
   flow.replaceChildren(); grid.replaceChildren();
-  byId('run').textContent = [state.provider || 'No BMAD run',state.waiting,state.decks.length+' tentacles'].filter(Boolean).join('  /  ');
+  byId('run').textContent = [state.provider || 'No BMAD run',state.waiting,state.decks.length+(state.decks.length===1?' tentacle':' tentacles')].filter(Boolean).join('  /  ');
   for (const s of [...(state.steps || []), ...state.stories]) {
     add(flow,'span',s.id+' · '+s.status).className = s.status;
   }
@@ -43,7 +43,7 @@ function render(state) {
     add(bar,'small',done+' / '+deck.tasks.length+' complete');
     const progress = add(card,'progress'); progress.max = deck.tasks.length || 1; progress.value = done;
     progress.setAttribute('aria-label', deck.id+' tasks');
-    for (const t of deck.tasks) add(card,'p',(t.done?'✓ ':'○ ')+t.index+'  '+t.text).className=t.done?'done':'';
+    for (const t of deck.tasks) add(card,'p',(t.done?'✓ ':'○ ')+t.index+'  '+t.text+(t.status?' · '+t.status:'')).className=t.done?'done':'';
     if (!deck.tasks.length) add(card,'code','chucknorris deck add '+deck.id+' "First task"');
     if (deck.messages) {
       const details = add(card,'details'); details.dataset.id = deck.id; details.open = expanded.has(deck.id);

@@ -75,12 +75,12 @@ test/
 
 **Two seams make everything testable without spending API credits:**
 
-- `QueryFn` (`src/sdk/types.ts`) — production code calls the real Agent SDK `query()`; tests and `--dry-run` swap in `scriptedQueryFn()` / `autoResponderQueryFn()` from `src/sdk/scripted.ts`. Never call `@anthropic-ai/claude-agent-sdk` directly outside `src/sdk/runner.ts`.
+- `QueryFn` (`src/sdk/types.ts`) — production uses `cliQuery()` from `src/sdk/cli.ts` after checking account status. Tests and BMAD dry runs inject scripted responses. See `src/deck/` for file-based coordination and the loopback-only dashboard.
 - `Notifier` (`src/notify/types.ts`) — real channels vs. `consoleNotifier()`, which is also what tests use.
 
 **State is the only source of truth.** Every mutation goes through a pure reducer in `src/state/types.ts` and is persisted immediately via `saveState()` (atomic tmp-file + rename). Nothing should hold state in a local variable across an `await` boundary without re-deriving from the persisted copy on resume — this is what makes `chucknorris resume` safe after a hard kill.
 
-**Context isolation is structural, not a convention to remember.** `runSession()` never accepts a `resume` session id; every call to it is a brand-new SDK session. If you're tempted to thread a session id through for "efficiency," don't — see [docs/DESIGN.md](DESIGN.md) for why this is a hard requirement, not an oversight.
+**Context isolation is structural.** Each `runSession()` uses a fresh CLI process. Do not resume provider sessions. BMAD artifacts and the optional deck carry context between phases.
 
 **Fail-closed parsing.** `goalChecker.ts` treats an unparseable verdict as a failure, consuming a retry rather than silently passing. Keep this bias if you touch verdict parsing — a false pass is worse than a false fail (the retry/pause path recovers from a false fail; a false pass ships broken work).
 

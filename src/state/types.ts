@@ -148,6 +148,10 @@ export function newRunState(init: {
   };
 }
 
+export function useCliWorkflows(state: RunState): RunState {
+  return { ...state, slashCommandsAvailable: false };
+}
+
 export function setStepStatus(state: RunState, id: StepId, status: StepStatus): RunState {
   return {
     ...state,

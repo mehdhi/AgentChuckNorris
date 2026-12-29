@@ -11,7 +11,7 @@
 
 Select `provider` in setup, the run wizard, or via `--provider auto|codex|claude|cursor`. Auto tries Codex → Claude → Cursor once. Resume rechecks the saved provider (Claude for legacy runs). It never rotates accounts on failure. Global model overrides and `--all-haiku` are Claude-only. The other providers accept per-role model IDs or `default`. BMAD installs its Claude-format skills as files; CLI prompts direct all providers to read the installed workflows.
 
-The runner strips common API-key environment overrides. Account status cannot establish remaining quota, extra usage charges, or custom CLI configuration. Check plan limits and disable paid overage in the provider account if needed. Claude reports estimated USD (the pause threshold is not a billing cap); Codex and Cursor do not. Sessions time out after one hour; only Claude supports the configured turn count.
+The runner strips common API-key environment overrides. Account status cannot establish remaining quota, extra usage charges, or custom CLI configuration. Check plan limits and disable paid overage in the provider account if needed. Claude reports estimated USD (the pause threshold is not a billing cap); Codex and Cursor do not. Headless sessions get one minute per configured role turn, capped at one hour. Only Claude supports the exact turn count.
 
 Use trusted repos. Codex uses workspace-write or read-only. Claude uses acceptEdits or restricted tools. Cursor write sessions use --force (commands may run without prompts); inspection uses instructions without --force, not a security sandbox. Cursor receives prompts in process arguments. Do not put secrets in tasks.
 

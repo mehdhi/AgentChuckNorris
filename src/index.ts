@@ -25,7 +25,7 @@ import { providerStatus, resolveProvider } from './sdk/providers.js';
 import { autoResponderQueryFn } from './sdk/scripted.js';
 import type { QueryFn } from './sdk/types.js';
 import { loadState, saveState } from './state/stateFile.js';
-import { newRunState, setTelegramOffset, type RunState } from './state/types.js';
+import { newRunState, setTelegramOffset, useCliWorkflows, type RunState } from './state/types.js';
 import { consoleNotifier } from './notify/console.js';
 import { desktopNotifier } from './notify/desktop.js';
 import { multiNotifier } from './notify/multi.js';
@@ -41,6 +41,7 @@ Usage:
   chucknorris providers
   chucknorris dashboard [--target <path>] [--octogent]  (optional full Octogent CLI)
   chucknorris deck list | show <id> | create <id> <context> | add <id> <task> | send <id> <message>
+  chucknorris deck terminal <id> [prompt] [--provider auto|codex|claude|cursor]
   chucknorris deck solve <id> <index> [--worktree] | swarm <id>
                    [--target <path>] [--provider auto|codex|claude|cursor] [--model <id>] [--dry-run]
   chucknorris run    [--provider auto|codex|claude|cursor] [--target <path>] [--dry-run] [--all-haiku]
@@ -185,8 +186,9 @@ async function cmdResume(global: GlobalConfig, flags: Flags): Promise<void> {
   console.log(renderStatus(state));
   console.log('\nResuming…\n');
   if (!flags['dry-run']) await resolveProvider(state.provider);
-  state.slashCommandsAvailable = false;
-  await execute(state, global, flags);
+  const resumed = useCliWorkflows(state);
+  if (state.slashCommandsAvailable !== false) await saveState(resumed);
+  await execute(resumed, global, flags);
 }
 
 async function cmdStatus(flags: Flags): Promise<void> {

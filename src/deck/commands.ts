@@ -4,10 +4,10 @@ import path from 'node:path';
 import { cavemanAppend } from '../config/caveman.js';
 import { Preference, type GlobalConfig } from '../config/schema.js';
 import { cliQuery } from '../sdk/cli.js';
-import { resolveProvider, subscriptionEnv } from '../sdk/providers.js';
+import { binaries, resolveProvider, subscriptionEnv } from '../sdk/providers.js';
 import { consoleLogger } from '../util/logger.js';
-import { addTask, createDeck, listDecks, readDeck, sendMessage } from './files.js';
-import { dispatch } from './workers.js';
+import { addTask, createDeck, deckPrompt, listDecks, readDeck, sendMessage } from './files.js';
+import { assignments, dispatch } from './workers.js';
 import { startDashboard } from './dashboard.js';
 
 interface Options {
@@ -61,13 +61,28 @@ export async function deckCommand(args: string[], flags: Options, global: Global
     case 'show':
       console.log(JSON.stringify(await readDeck(root, id), null, 2));
       return;
+    case 'terminal': {
+      if (!process.stdin.isTTY) throw new Error('Use an interactive terminal for deck terminal');
+      const provider = await resolveProvider(Preference.parse(flags.provider ?? global.provider ?? 'auto'));
+      const context = await deckPrompt(root, id);
+      const model = flags.model && flags.model !== 'default' ? ['--model', flags.model] : [];
+      const prompt = context + '\n\n' + (text || 'Summarize the scope and await my instructions. Do not start work.');
+      const terminal = spawn(binaries[provider], [...model, prompt], {
+        cwd: root, stdio: 'inherit', env: subscriptionEnv(),
+      });
+      const finished = once(terminal, 'close');
+      await sendMessage(root, id, provider, 'Interactive terminal opened');
+      const [code] = await finished;
+      await sendMessage(root, id, provider, 'Interactive terminal closed (' + (code ?? 'interrupted') + ')');
+      process.exitCode = code ?? 1;
+      return;
+    }
     case 'solve':
     case 'swarm': {
       if (action === 'solve' ? !/^\d+$/.test(text) : text !== '') throw new Error('Specify a zero-based index only for solve');
       const selection = action === 'solve' ? Number(text) : 'swarm';
       if (flags['dry-run']) {
-        const { tasks } = await readDeck(root, id);
-        console.log(tasks.filter(t => !t.done && (selection === 'swarm' || selection === t.index)));
+        console.log(await assignments(root, id, selection));
         return;
       }
       const provider = await resolveProvider(Preference.parse(flags.provider ?? global.provider ?? 'auto'));

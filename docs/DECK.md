@@ -14,8 +14,10 @@ chucknorris deck swarm api --dry-run
 
 Choose one execution path after reviewing the tasks:
 
+- `chucknorris deck terminal api --provider codex` opens an interactive session in your current terminal with the deck context. Open another terminal with a different provider to collaborate. Context is passed as a process argument; keep secrets out of notes. Use `deck send` to leave a handoff. Interactive sessions use the CLI's normal controls in the shared repo.
+
 - `chucknorris deck solve api 0 --provider claude` runs the zero-based checkbox in the current workspace. Add `--worktree` to isolate edits.
-- `chucknorris deck swarm api --provider codex` dispatches all open checkboxes concurrently (maximum eight). Each gets its own branch and Git worktree at the same committed HEAD, excluding local uncommitted edits. Inspect the paths printed by the coordinator or use `git worktree list`. Review, commit and integrate changes yourself before removing any worktree. Workers do not go through the BMAD goal check or automatic PR flow.
+- `chucknorris deck swarm api --provider codex` dispatches eligible open checkboxes concurrently (maximum eight). Each gets its own branch and Git worktree at the same committed HEAD, excluding local uncommitted edits. Inspect the paths printed by the coordinator or use `git worktree list`. Review, commit and integrate changes yourself before removing any worktree. Workers do not go through the BMAD goal check or automatic PR flow.
 - `chucknorris run --tentacle api --provider cursor` attaches the scope to the normal BMAD workflow. The wizard still sets the project goal. New sessions reload context and handoffs, including on resume. At completion the run posts story statuses and PR links. Open todos are context, not automatic BMAD stories.
 
 ## Shared files
@@ -23,6 +25,8 @@ Choose one execution path after reviewing the tasks:
 Under `.octogent/tentacles/api/`, edit `CONTEXT.md`, extra Markdown notes, and `todo.md`. Each `- [ ] text` or `- [x] text` consumes one index. The coordinator appends starts, reports and blockers to `MESSAGES.md`. Read it before checking off completed tasks yourself in Markdown or the upstream UI. These are asynchronous notes; in-flight workers do not get live interrupts. Do not reorder or launch the same tasks twice during execution. The context window includes up to 24k characters of notes and the last 8k of messages.
 
 Use only trusted tasks and notes: their contents go to your chosen provider and can influence executable commands. Worktree isolation is not a security sandbox. Check [credentials, permissions and billing](USAGE.md#prerequisites) first. Ignore `.octogent/` and `.chucknorris/` in the target repo. ChuckNorris excludes them from automatic staging; other agents and manual commits may not.
+
+Swarm skips running tasks and those pending review, keyed by checkbox position and text in `.workers.jsonl`. Use explicit `solve` to retry after inspecting the previous workspace. Avoid overlapping coordinators. A `deck send` arriving during a worker's first session triggers up to one follow-up session per active worker, with the previous report and new guidance. Later messages wait for the next dispatch. This can consume additional usage.
 
 ## Dashboards
 

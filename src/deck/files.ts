@@ -57,11 +57,17 @@ export async function sendMessage(root: string, id: string, from: string, text: 
     `\n### ${new Date().toISOString()} · ${from}\n\n${text}\n`);
 }
 
+export type WorkerStatus = 'running' | 'review' | 'blocked';
+export async function recordWorker(root: string, id: string, task: { index: number; text: string }, status: WorkerStatus, worker: string) {
+  await append(await deckDir(root, id), '.workers.jsonl',
+    JSON.stringify({ index: task.index, text: task.text, status, worker }) + '\n');
+}
+
 export async function readDeck(root: string, id: string) {
   const dir = await deckDir(root, id);
   const files = new Map<string, string>();
   for (const name of (await readdir(dir)).sort()) {
-    if (!name.endsWith('.md') || name.startsWith('.')) continue;
+    if (name !== '.workers.jsonl' && (!name.endsWith('.md') || name.startsWith('.'))) continue;
     const file = await open(path.join(dir, name), flags.O_RDONLY | flags.O_NOFOLLOW | flags.O_NONBLOCK);
     try {
       const stat = await file.stat();
@@ -74,13 +80,23 @@ export async function readDeck(root: string, id: string) {
   const todo = files.get('todo.md');
   if (todo === undefined) throw new Error('Missing todo.md for ' + id);
   const messages = files.get('MESSAGES.md') ?? '';
+  const records = new Map<number, { text: string; status: WorkerStatus }>();
+  for (const line of (files.get('.workers.jsonl') ?? '').split('\n')) {
+    if (!line) continue;
+    const entry = JSON.parse(line);
+    records.set(entry.index, entry);
+  }
+  files.delete('.workers.jsonl');
   files.delete('todo.md');
   files.delete('MESSAGES.md');
   const context = Array.from(files, ([name, body]) => name + ':\n' + body).join('\n');
   const tasks = Array.from(todo.matchAll(/^[ \t]*- \[([ xX])\][ \t]+(.+)$/gm), (match, index) => ({
     index, done: match[1] !== ' ', text: match[2]!.trim(),
   }));
-  return { context, tasks, messages };
+  return { context, messages, tasks: tasks.map(task => {
+    const entry = records.get(task.index);
+    return !task.done && entry?.text === task.text ? { ...task, status: entry.status } : { ...task, status: undefined };
+  }) };
 }
 
 export async function deckPrompt(root: string, id: string) {
