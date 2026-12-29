@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { CavemanLevel } from './caveman.js';
 
+export const Provider = z.enum(['codex', 'claude', 'cursor']);
+export type Provider = z.infer<typeof Provider>;
+export const Preference = Provider.or(z.literal('auto'));
+export type Preference = z.infer<typeof Preference>;
+
 export const ModelRole = z.enum(['planning', 'grunt', 'coding', 'review']);
 export type ModelRole = z.infer<typeof ModelRole>;
 
@@ -42,6 +47,7 @@ export type RunConfig = z.infer<typeof RunConfig>;
 
 /** Secrets + defaults stored in ~/.config/chucknorris/config.json, never in the target repo. */
 export const GlobalConfig = z.object({
+  provider: Preference.optional(),
   ntfyTopic: z.string().optional(),
   telegramBotToken: z.string().optional(),
   telegramChatId: z.string().optional(),

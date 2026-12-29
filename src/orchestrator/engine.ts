@@ -98,7 +98,8 @@ async function runBmadStep(state: RunState, def: StepDef, deps: OrchestratorDeps
         deps.logger,
         deps.notifier,
         `phase ${def.id}`,
-        `completed${artifact ? ` → ${artifact}` : ''} ($${session.costUsd.toFixed(2)})`,
+        `completed${artifact ? ` → ${artifact}` : ''}` +
+          (state.provider === 'claude' ? ` (est. $${session.costUsd.toFixed(2)})` : ''),
       );
       return state;
     }
@@ -180,7 +181,8 @@ async function finalSummary(state: RunState, deps: OrchestratorDeps): Promise<Ru
     title: 'run complete',
     body:
       `Stories: ${done} done, ${skipped} skipped of ${stories.length}. ` +
-      `Total cost: $${state.totals.costUsd.toFixed(2)} across ${state.totals.sessions} sessions.\n` +
+      `${state.totals.sessions} sessions. ` +
+      (state.provider === 'claude' ? `Estimated cost: $${state.totals.costUsd.toFixed(2)}\n` : 'USD unavailable.\n') +
       `Overall goal: ${goalLine}`,
     priority: 'info',
   });

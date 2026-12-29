@@ -14,12 +14,13 @@ export function renderStatus(state: RunState): string {
   const lines: string[] = [];
   lines.push(`ChuckNorris run ${state.runId} — ${state.targetRepo}`);
   lines.push(`Goal: ${state.overallGoal}`);
+  lines.push(`Provider: ${state.provider}`);
   lines.push('');
   lines.push('Pipeline:');
   for (const s of state.steps) {
     const extra = [
       s.artifact ? `→ ${s.artifact}` : null,
-      s.costUsd !== undefined ? `$${s.costUsd.toFixed(2)}` : null,
+      state.provider === 'claude' && s.costUsd !== undefined ? `$${s.costUsd.toFixed(2)}` : null,
     ]
       .filter(Boolean)
       .join(' ');
@@ -41,7 +42,7 @@ export function renderStatus(state: RunState): string {
     lines.push(`⏸ WAITING for operator: ${state.waiting.reason} — ${state.waiting.message}`);
   }
   lines.push(
-    `Totals: $${state.totals.costUsd.toFixed(2)} across ${state.totals.sessions} sessions` +
+    `Totals: ${state.provider === 'claude' ? '$' + state.totals.costUsd.toFixed(2) + ' estimated' : 'USD unavailable'} across ${state.totals.sessions} sessions` +
       (state.maxBudgetUsd !== null ? ` (budget $${state.maxBudgetUsd.toFixed(2)})` : ''),
   );
   return lines.join('\n');
