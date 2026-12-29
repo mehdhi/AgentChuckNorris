@@ -12,12 +12,13 @@ import { firstRunSetup, runWizard } from './cli/wizard.js';
 import { cavemanAppend, CavemanLevel } from './config/caveman.js';
 import { ALL_HAIKU_MODEL_MAP, STATE_DIR } from './config/defaults.js';
 import { globalConfigExists, loadGlobalConfig } from './config/load.js';
-import type { GlobalConfig } from './config/schema.js';
+import { Preference, type GlobalConfig } from './config/schema.js';
 import { gitHead, hasGitHubRemote } from './util/git.js';
 import { ghAvailable } from './util/github.js';
 import { runEngine } from './orchestrator/engine.js';
 import { RunAborted, type OrchestratorDeps } from './orchestrator/sessionHelpers.js';
-import { realQueryFn } from './sdk/runner.js';
+import { cliQuery } from './sdk/cli.js';
+import { providerStatus, resolveProvider } from './sdk/providers.js';
 import { autoResponderQueryFn } from './sdk/scripted.js';
 import type { QueryFn } from './sdk/types.js';
 import { loadState, saveState } from './state/stateFile.js';
@@ -34,12 +35,14 @@ import { runSession } from './sdk/runner.js';
 const USAGE = `ChuckNorrisAgent — BMAD dev-loop orchestrator
 
 Usage:
-  chucknorris run    [--target <path>] [--dry-run] [--all-haiku] [--caveman <off|lite|full|ultra>]
+  chucknorris providers
+  chucknorris run    [--provider auto|codex|claude|cursor] [--target <path>] [--dry-run] [--all-haiku]
+                     [--caveman <off|lite|full|ultra>] [--no-stacked-prs]
   chucknorris resume [--target <path>] [--dry-run]
   chucknorris status [--target <path>]
   chucknorris setup  (re-run first-time global config)
   chucknorris notify-test
-  chucknorris scratch [--target <path>] [--model <model>]  (SDK smoke test)
+  chucknorris scratch [--provider auto|codex|claude|cursor] [--target <path>] [--model <model>]
 `;
 
 async function main(): Promise<void> {
@@ -47,6 +50,7 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       target: { type: 'string' },
+      provider: { type: 'string' },
       model: { type: 'string' },
       caveman: { type: 'string' },
       'stacked-prs': { type: 'boolean', default: false },
@@ -56,6 +60,14 @@ async function main(): Promise<void> {
     },
   });
   const command = positionals[0] ?? 'run';
+  if (values.provider !== undefined) Preference.parse(values.provider);
+  if (command === 'resume' && values.provider !== undefined) throw new Error('Resume uses the saved provider.');
+  if (command === 'providers') {
+    for (const item of await providerStatus()) {
+      console.log(item.provider + ': ' + (item.ready ? 'signed in' : 'unavailable — check ' + item.login));
+    }
+    return;
+  }
   let global = await loadGlobalConfig();
 
   // First run (or explicit `setup`): capture durable global config once.
@@ -74,7 +86,7 @@ async function main(): Promise<void> {
     case 'notify-test':
       return cmdNotifyTest(global);
     case 'scratch':
-      return cmdScratch(values);
+      return cmdScratch(values, global);
     default:
       console.log(USAGE);
       process.exit(command === 'help' ? 0 : 1);
@@ -82,6 +94,7 @@ async function main(): Promise<void> {
 }
 
 type Flags = {
+  provider?: string | undefined;
   target?: string | undefined;
   model?: string | undefined;
   caveman?: string | undefined;
@@ -110,7 +123,9 @@ function cavemanFlag(flags: Flags): CavemanLevel | undefined {
 }
 
 async function cmdRun(global: GlobalConfig, flags: Flags): Promise<void> {
-  const wizard = await runWizard(global, flags.target);
+  const choice = Preference.optional().parse(flags.provider);
+  if (flags['all-haiku'] && choice && choice !== 'claude' && choice !== 'auto') throw new Error('--all-haiku requires Claude');
+  const wizard = await runWizard(global, flags.target, flags['all-haiku'] ? 'claude' : choice, flags['dry-run']);
 
   const existing = await loadState(wizard.targetRepo);
   if (existing) {
@@ -121,6 +136,7 @@ async function cmdRun(global: GlobalConfig, flags: Flags): Promise<void> {
 
   let state = newRunState({
     runId: randomUUID(),
+    provider: wizard.provider,
     targetRepo: wizard.targetRepo,
     problemStatement: wizard.problemStatement,
     overallGoal: wizard.overallGoal,
@@ -149,6 +165,8 @@ async function cmdResume(global: GlobalConfig, flags: Flags): Promise<void> {
   }
   console.log(renderStatus(state));
   console.log('\nResuming…\n');
+  if (!flags['dry-run']) await resolveProvider(state.provider);
+  state.slashCommandsAvailable = false;
   await execute(state, global, flags);
 }
 
@@ -178,7 +196,7 @@ async function execute(initial: RunState, global: GlobalConfig, flags: Flags): P
   const notifier = buildNotifier(global, logger);
   const ackSources = buildAckSources(initial.targetRepo, global, ref, persist);
 
-  const queryFn: QueryFn = flags['dry-run'] ? autoResponderQueryFn() : await realQueryFn();
+  const queryFn: QueryFn = flags['dry-run'] ? autoResponderQueryFn() : cliQuery(initial.provider);
   if (flags['dry-run']) logger.warn('DRY RUN — no real model calls, target must be pre-seeded');
 
   const bmad = await detectBmad(initial.targetRepo);
@@ -313,15 +331,15 @@ async function cmdNotifyTest(global: GlobalConfig): Promise<void> {
   }
 }
 
-/** M2 smoke test: verifies model switching, settingSources, slash-command probe, cost capture. */
-async function cmdScratch(flags: Flags): Promise<void> {
+async function cmdScratch(flags: Flags, global: GlobalConfig): Promise<void> {
+  const provider = await resolveProvider(Preference.parse(flags.provider ?? global.provider ?? 'auto'));
   const target = path.resolve(flags.target ?? process.cwd());
   const logger = createLogger(path.join(target, STATE_DIR, 'logs'), 'scratch');
-  const queryFn = await realQueryFn();
+  const queryFn = cliQuery(provider);
   const result = await runSession(
     {
       label: 'scratch',
-      model: flags.model ?? 'claude-haiku-4-5-20251001',
+      model: flags.model ?? 'default',
       prompt: 'Reply with exactly: SCRATCH_OK. Then stop.',
       cwd: target,
       maxTurns: 3,
@@ -329,10 +347,8 @@ async function cmdScratch(flags: Flags): Promise<void> {
     },
     { queryFn, logger },
   );
-  logger.info(
-    `ok=${result.ok} model-run cost=$${result.costUsd.toFixed(4)} ` +
-      `slash-commands=${result.slashCommands.length} (bmad: ${result.slashCommands.filter((c) => c.includes('bmad')).length})`,
-  );
+  logger.info(`provider=${provider} ok=${result.ok}`);
+  if (!result.ok || result.finalText.trim() !== 'SCRATCH_OK') process.exitCode = 1;
   logger.info(`final text: ${result.finalText.slice(0, 200)}`);
   await logger.close();
 }

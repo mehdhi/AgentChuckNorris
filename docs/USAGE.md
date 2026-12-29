@@ -5,9 +5,15 @@
 ## Prerequisites
 
 - Node.js ≥ 20 (global `fetch` required)
-- Claude Code credentials configured (or `ANTHROPIC_API_KEY` set) — the Agent SDK reuses whichever auth is already set up for Claude Code
+- Sign in with `codex login` (ChatGPT), `claude auth login` (Claude subscription), or `cursor-agent login`. Run `chucknorris providers` to check local logins without sending a prompt.
 - Target repo is a git repository (recommended — goal-check diffs against a baseline commit; without git, goal-checks review the working tree only)
 - BMAD-METHOD not required beforehand — the wizard installs it for you on first run
+
+Select `provider` in setup, the run wizard, or via `--provider auto|codex|claude|cursor`. Auto tries Codex → Claude → Cursor once. Resume rechecks the saved provider (Claude for legacy runs). It never rotates accounts on failure. Global model overrides and `--all-haiku` are Claude-only. The other providers accept per-role model IDs or `default`. BMAD installs its Claude-format skills as files; CLI prompts direct all providers to read the installed workflows.
+
+The runner strips common API-key environment overrides. Account status cannot establish remaining quota, extra usage charges, or custom CLI configuration. Check plan limits and disable paid overage in the provider account if needed. Claude reports estimated USD (the pause threshold is not a billing cap); Codex and Cursor do not. Sessions time out after one hour; only Claude supports the configured turn count.
+
+Use trusted repos. Codex uses workspace-write or read-only. Claude uses acceptEdits or restricted tools. Cursor write sessions use --force (commands may run without prompts); inspection uses instructions without --force, not a security sandbox. Cursor receives prompts in process arguments. Do not put secrets in tasks.
 
 ## Install
 
@@ -135,12 +141,12 @@ chucknorris resume [--target <path>] [--dry-run]
 chucknorris status [--target <path>]
 chucknorris setup                                         # re-run first-time global config
 chucknorris notify-test
-chucknorris scratch [--target <path>] [--model <model>]   # SDK connectivity smoke test
+chucknorris providers
+chucknorris scratch [--provider auto|codex|claude|cursor] [--target <path>] [--model <model>]   # consumes usage
 ```
 
 ## Troubleshooting
 
 - **"no bmad slash commands visible"** — the first BMAD session probes for this and falls back automatically to instruction-style prompts ("use the bmad-prd skill"); this is informational, not fatal.
-- **A phase or story session times out repeatedly** — check `<target>/.chucknorris/logs/<runId>.jsonl` for the raw SDK transcript; usually means a BMAD workflow is waiting on elicitation input that the non-interactive suffix didn't cover for that particular workflow version.
-- **Permission errors inside a session** — sessions run with `permissionMode: bypassPermissions`. If the target repo's own `.claude/settings.json` has `deny`/`ask` rules on core tools (Read/Write/Bash), remove them for automated runs or scope them elsewhere.
+- **Session failed** — check your local CLI account, quota, permissions and model, then resume. Logs contain final results, not raw CLI transcripts.
 - **Wrong story picked up / dev loop looks stuck** — check `<target>/docs/**/sprint-status.yaml` (or wherever your BMAD `bmm` output folder points) matches what the CLI parsed; `chucknorris status` shows exactly what it sees.

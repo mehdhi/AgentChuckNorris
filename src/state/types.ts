@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CavemanLevel } from '../config/caveman.js';
-import { ModelMap } from '../config/schema.js';
+import { ModelMap, Provider } from '../config/schema.js';
 
 export const STEP_IDS = [
   'brainstorm',
@@ -73,6 +73,7 @@ export const RunState = z.object({
   problemStatement: z.string(),
   overallGoal: z.string(),
   modelMap: ModelMap,
+  provider: Provider.default('claude'),
   /** Output style for this run's sessions. Defaulted so pre-caveman state files still load. */
   caveman: CavemanLevel.default('off'),
   /** Open a numbered stacked PR per story. Defaulted so pre-feature state files still load. */
@@ -105,6 +106,7 @@ export function newRunState(init: {
   problemStatement: string;
   overallGoal: string;
   modelMap: ModelMap;
+  provider?: Provider;
   caveman?: CavemanLevel;
   stackedPrs?: boolean;
   maxRetries: number;
@@ -119,6 +121,7 @@ export function newRunState(init: {
     problemStatement: init.problemStatement,
     overallGoal: init.overallGoal,
     modelMap: init.modelMap,
+    provider: init.provider ?? 'claude',
     caveman: init.caveman ?? 'off',
     stackedPrs: init.stackedPrs ?? true,
     maxRetries: init.maxRetries,
@@ -136,7 +139,7 @@ export function newRunState(init: {
     },
     waiting: null,
     telegramOffset: 0,
-    slashCommandsAvailable: null,
+    slashCommandsAvailable: init.provider ? false : null,
     totals: { costUsd: 0, sessions: 0 },
   };
 }

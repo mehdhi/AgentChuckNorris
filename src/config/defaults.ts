@@ -7,10 +7,10 @@ export const DEFAULT_CAVEMAN: CavemanLevel = 'off';
 export const DEFAULT_STACKED_PRS = true;
 
 export const DEFAULT_MODEL_MAP: ModelMap = {
-  planning: 'claude-opus-4-8',
-  grunt: 'claude-haiku-4-5-20251001',
-  coding: 'claude-sonnet-5',
-  review: 'claude-opus-4-8',
+  planning: 'opus',
+  grunt: 'haiku',
+  coding: 'sonnet',
+  review: 'opus',
 };
 
 export const ALL_HAIKU_MODEL_MAP: ModelMap = {

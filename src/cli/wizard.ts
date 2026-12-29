@@ -6,10 +6,12 @@ import { runBmadInstaller } from '../bmad/install.js';
 import type { CavemanLevel } from '../config/caveman.js';
 import { DEFAULT_CAVEMAN, DEFAULT_MAX_RETRIES, DEFAULT_MODEL_MAP, DEFAULT_STACKED_PRS } from '../config/defaults.js';
 import { saveGlobalConfig } from '../config/load.js';
-import type { GlobalConfig, ModelMap, ModelRole } from '../config/schema.js';
+import type { GlobalConfig, ModelMap, ModelRole, Preference, Provider } from '../config/schema.js';
+import { resolveProvider } from '../sdk/providers.js';
 import type { StepId } from '../state/types.js';
 
 export interface WizardResult {
+  provider: Provider;
   targetRepo: string;
   problemStatement: string;
   overallGoal: string;
@@ -29,6 +31,21 @@ function bail(value: unknown): asserts value is string | string[] | boolean | nu
     p.cancel('wizard cancelled');
     process.exit(1);
   }
+}
+
+async function pickProvider(initialValue: Preference = 'auto'): Promise<Preference> {
+  const selection = await p.select<Preference>({
+    message: 'Local CLI account (provider limits and extra usage settings apply)',
+    initialValue,
+    options: [
+      { value: 'auto', label: 'First signed-in CLI: Codex → Claude → Cursor' },
+      { value: 'codex', label: 'Codex / ChatGPT' },
+      { value: 'claude', label: 'Claude Code' },
+      { value: 'cursor', label: 'Cursor Agent (write sessions use --force)' },
+    ],
+  });
+  bail(selection);
+  return selection;
 }
 
 const CAVEMAN_OPTIONS = [
@@ -51,6 +68,7 @@ export async function firstRunSetup(current: GlobalConfig): Promise<GlobalConfig
     'about',
   );
 
+  const provider = await pickProvider(current.provider);
   // -- caveman output style --------------------------------------------
   const caveman = await p.select({
     message: 'Caveman output style for the agent throughout development',
@@ -99,7 +117,7 @@ export async function firstRunSetup(current: GlobalConfig): Promise<GlobalConfig
   let modelMap = current.modelMap;
   const overrideModels = await p.confirm({
     message:
-      `Override the default per-role models globally? Defaults — planning: ${DEFAULT_MODEL_MAP.planning}, ` +
+      `Override Claude-only models globally? Defaults — planning: ${DEFAULT_MODEL_MAP.planning}, ` +
       `grunt: ${DEFAULT_MODEL_MAP.grunt}, coding: ${DEFAULT_MODEL_MAP.coding}, review: ${DEFAULT_MODEL_MAP.review}.`,
     initialValue: false,
   });
@@ -117,6 +135,7 @@ export async function firstRunSetup(current: GlobalConfig): Promise<GlobalConfig
 
   const config: GlobalConfig = {
     ...current,
+    provider,
     caveman: caveman as CavemanLevel,
     stackedPrs: Boolean(stackedPrs),
     ...(String(ntfyTopic).trim() ? { ntfyTopic: String(ntfyTopic).trim() } : { ntfyTopic: undefined }),
@@ -131,7 +150,7 @@ export async function firstRunSetup(current: GlobalConfig): Promise<GlobalConfig
   return config;
 }
 
-export async function runWizard(global: GlobalConfig, targetFlag?: string): Promise<WizardResult> {
+export async function runWizard(global: GlobalConfig, targetFlag?: string, choice?: Preference, dry = false): Promise<WizardResult> {
   p.intro('ChuckNorrisAgent — BMAD dev-loop orchestrator');
 
   // -- target repo ------------------------------------------------------
@@ -152,6 +171,10 @@ export async function runWizard(global: GlobalConfig, targetFlag?: string): Prom
     process.exit(1);
   }
 
+  const requested = choice ?? await pickProvider(global.provider);
+  const provider = dry ? (requested === 'auto' ? 'codex' : requested) : await resolveProvider(requested);
+  p.log.info(`Provider: ${provider}${dry ? ' (simulated)' : ''}`);
+  if (provider === 'cursor') p.log.warn('Cursor write sessions auto-approve commands (--force). Use trusted repositories only.');
   // -- BMAD install -----------------------------------------------------
   let bmad = await detectBmad(targetRepo);
   if (!bmad.installed) {
@@ -200,22 +223,21 @@ export async function runWizard(global: GlobalConfig, targetFlag?: string): Prom
   const enabledSteps = [...REQUIRED_STEPS, ...(optional as StepId[])];
 
   // -- models -----------------------------------------------------------
+  const modelMap: ModelMap = provider === 'claude' ? { ...DEFAULT_MODEL_MAP } :
+    { planning: 'default', coding: 'default', review: 'default', grunt: 'default' };
+  for (const role of ['planning', 'grunt', 'coding', 'review'] as ModelRole[]) {
+    const override = provider === 'claude' && global.modelMap?.[role];
+    if (override) modelMap[role] = override;
+  }
   const useDefaults = await p.confirm({
-    message:
-      `Model mapping — planning: ${DEFAULT_MODEL_MAP.planning}, grunt: ${DEFAULT_MODEL_MAP.grunt}, ` +
-      `coding: ${DEFAULT_MODEL_MAP.coding}, review: ${DEFAULT_MODEL_MAP.review}. Use these?`,
+    message: `Use ${provider} models: ${Object.entries(modelMap).map(([role, model]) => role + '=' + model).join(', ')}?`,
   });
   bail(useDefaults);
-  let modelMap: ModelMap = { ...DEFAULT_MODEL_MAP };
-  for (const role of ['planning', 'grunt', 'coding', 'review'] as ModelRole[]) {
-    const override = global.modelMap?.[role];
-    if (override) modelMap = { ...modelMap, [role]: override };
-  }
   if (!useDefaults) {
     for (const role of ['planning', 'grunt', 'coding', 'review'] as ModelRole[]) {
       const v = await p.text({ message: `Model for ${role}`, defaultValue: modelMap[role], placeholder: modelMap[role] });
       bail(v);
-      modelMap = { ...modelMap, [role]: String(v) };
+      modelMap[role] = String(v);
     }
   }
 
@@ -245,11 +267,11 @@ export async function runWizard(global: GlobalConfig, targetFlag?: string): Prom
   });
   bail(retries);
 
-  const budget = await p.text({
-    message: 'Max budget in USD (empty = no limit)',
+  const budget = provider !== 'claude' ? '' : await p.text({
+    message: 'Pause at Claude estimated USD cost (not actual billing; empty = no limit)',
     placeholder: 'e.g. 25',
     defaultValue: '',
-    validate: (v) => (v && !/^\d+(\.\d+)?$/.test(v) ? 'number or empty' : undefined),
+    validate: (v) => (v && !(Number.isFinite(Number(v)) && Number(v) > 0) ? 'positive number or empty' : undefined),
   });
   bail(budget);
 
@@ -273,6 +295,7 @@ export async function runWizard(global: GlobalConfig, targetFlag?: string): Prom
 
   return {
     targetRepo,
+    provider,
     problemStatement: String(problemStatement),
     overallGoal: String(overallGoal),
     modelMap,

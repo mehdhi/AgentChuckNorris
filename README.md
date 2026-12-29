@@ -1,10 +1,13 @@
 # ChuckNorrisAgent
 
-Unattended BMAD-METHOD v6 dev-loop orchestrator. Point it at a repo and a problem statement; it drives BMAD's own workflows — brainstorm → PRD → UX → architecture → epics/stories → per-story dev loop — through to shipped, goal-verified stories, switching Claude models per phase, and pinging your phone only when it genuinely needs a decision.
+Run BMAD workflows from planning through independently verified stories with your local Codex, Claude Code or Cursor Agent login. Install and sign in to at least one CLI first. See [account and permission details](docs/USAGE.md#prerequisites).
 
 ```bash
-pnpm install --frozen-lockfile && ppnpm run build && pnpm add --global "$(pwd)"
-chucknorris run --target /path/to/your/repo
+pnpm install --frozen-lockfile
+pnpm run build
+pnpm add --global "$(pwd)"
+chucknorris providers
+chucknorris run --provider auto --target /path/to/your/repo
 ```
 
 ## Docs
@@ -17,21 +20,21 @@ chucknorris run --target /path/to/your/repo
 
 ## At a glance
 
-Each BMAD phase runs as its own fresh Agent SDK session with the model mapped to that phase's role — no session is ever resumed across phases or stories; all cross-session context travels through documents (BMAD's own artifacts, plus a managed tracking block this agent maintains in each story file).
+Each phase gets a fresh CLI session. Documents carry context between phases. Codex and Cursor use their CLI default model unless overridden per role. Claude defaults:
 
 | Role | Used for | Default model |
 |---|---|---|
-| planning | brainstorm, product brief, PRD, UX, architecture, epics/stories, create-story | `claude-opus-4-8` |
-| grunt | readiness check, sprint planning, goal extraction, retrospectives | `claude-haiku-4-5-20251001` |
-| coding | dev-story implementation | `claude-sonnet-5` |
-| review | code review + goal verification | `claude-opus-4-8` |
+| planning | brainstorm, product brief, PRD, UX, architecture, epics/stories, create-story | `opus` |
+| grunt | readiness check, sprint planning, goal extraction, retrospectives | `haiku` |
+| coding | dev-story implementation | `sonnet` |
+| review | code review + goal verification | `opus` |
 
 Every story is verified against its acceptance criteria by a separate, fail-closed goal-check session before being marked done. State is persisted atomically after every step, so `chucknorris resume` picks up cleanly after a crash or a `Ctrl-C`.
 
 ## Development
 
 ```bash
-pnpm exec tsc --noEmit && pnpm test   # 55 unit + e2e tests, no network, no API spend
+pnpm exec tsc --noEmit && pnpm test
 ```
 
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full layout and contributor notes.

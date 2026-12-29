@@ -67,11 +67,11 @@ export async function runSession(spec: SessionSpec, deps: RunnerDeps): Promise<S
   result.slashCommands = slashCommands;
   logger.info(
     `session end [${spec.label}] ${result.ok ? 'ok' : `FAILED (${result.subtype})`} ` +
-      `turns=${result.numTurns} cost=$${result.costUsd.toFixed(4)}`,
+      (result.numTurns ? `turns=${result.numTurns} ` : '') +
+      (result.costUsd ? `estimate=$${result.costUsd.toFixed(4)}` : 'no USD estimate'),
   );
   return result;
 }
-
 function ingest(
   msg: SdkMessage,
   spec: SessionSpec,
@@ -97,11 +97,4 @@ function ingest(
     };
   }
   return null;
-}
-
-/** Production QueryFn — thin wrapper so the SDK import stays in one place. */
-export async function realQueryFn(): Promise<QueryFn> {
-  const { query } = await import('@anthropic-ai/claude-agent-sdk');
-  return ((args: { prompt: string; options: Record<string, unknown> }) =>
-    query(args as never)) as unknown as QueryFn;
 }
